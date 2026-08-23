@@ -1,9 +1,9 @@
 # E-commerce SQL Agent v2
 
 Projeto de análise de um e-commerce com PostgreSQL, Python e um agente
-LangChain conectado ao Gemini. O agente responde perguntas em português,
-transforma cada pergunta em SQL e acessa o banco por uma única ferramenta
-somente leitura.
+LangChain independente de provedor de IA. O agente responde perguntas em
+português, transforma cada pergunta em SQL e acessa o banco por uma única
+ferramenta somente leitura.
 
 A versão 2 mantém as proteções e os testes do projeto original, mas reduz a
 quantidade de scripts e deixa o código do LangChain mais fácil de acompanhar.
@@ -13,17 +13,18 @@ quantidade de scripts e deixa o código do LangChain mais fácil de acompanhar.
 - banco relacional com oito tabelas, duas views e três índices;
 - carga estática com 200 clientes, 50 produtos e 1.000 pedidos;
 - dez consultas analíticas prontas;
-- agente LangChain com uma única ferramenta, `query_database`;
+- agente LangChain compatível com qualquer chat model suportado pelo framework;
+- seleção de provedor e modelo pelo `.env`, sem imports específicos no agente;
 - validação de SQL e usuário PostgreSQL somente leitura;
 - limite de 100 linhas e timeout de 5 segundos por consulta;
-- 23 testes unitários e de integração;
+- 29 testes unitários e de integração;
 - gerador de dados opcional e totalmente removível.
 
 ## Como o agente funciona
 
 ```mermaid
 flowchart LR
-    U["Pergunta no terminal"] --> L["Agente LangChain + Gemini"]
+    U["Pergunta no terminal"] --> L["Agente LangChain + chat model"]
     L --> Q["query_database"]
     Q --> S["Validação somente leitura"]
     S --> P["PostgreSQL<br/>ecommerce_reader"]
@@ -31,8 +32,8 @@ flowchart LR
     L --> R["Resposta em português"]
 ```
 
-O arquivo `agent/main.py` configura o modelo, registra somente
-`query_database` e envia a pergunta ao agente. O arquivo
+O arquivo `agent/main.py` inicializa o chat model indicado por `CHAT_MODEL`,
+registra somente `query_database` e envia a pergunta ao agente. O arquivo
 `agent/database_tool.py` valida o SQL, executa a consulta com o usuário leitor
 e devolve um resultado JSON. Cada pergunta é independente: não há memória,
 RAG ou outras ferramentas.
@@ -140,7 +141,8 @@ ecommerce-sql-agent-v2/
 
 - Python 3.11 ou superior;
 - PostgreSQL 17;
-- chave da Gemini API criada no Google AI Studio.
+- acesso a um provedor de chat model suportado pelo LangChain ou a um modelo
+  local compatível.
 
 No Windows, o PostgreSQL 17 pode ser instalado pelo terminal:
 
@@ -198,17 +200,34 @@ Esse comando ignora `schema.sql` quando as tabelas já existem, recarrega o
 `seed.sql` e valida as contagens principais. Para um banco já configurado,
 copie `.env.example` para `.env` e preencha as duas URLs manualmente.
 
-### 4. Gemini
+### 4. Modelo de IA
 
-Abra o `.env` e configure:
+O agente usa a fábrica genérica `init_chat_model` do LangChain. Instale somente
+a integração do provedor escolhido e defina `CHAT_MODEL` no formato
+`provedor:modelo`. Por exemplo, para OpenAI:
 
-```dotenv
-GEMINI_API_KEY=sua_chave_aqui
-GEMINI_MODEL=gemini-3.6-flash
+```powershell
+pip install langchain-openai
 ```
 
-O modelo vem de `GEMINI_MODEL`, portanto pode ser trocado sem alterar código.
-Não publique o `.env`.
+```dotenv
+CHAT_MODEL=openai:nome-do-modelo
+OPENAI_API_KEY=sua_chave_aqui
+```
+
+Outras configurações possíveis:
+
+| Provedor | Instalação | `CHAT_MODEL` | Credencial |
+| --- | --- | --- | --- |
+| Anthropic | `pip install langchain-anthropic` | `anthropic:nome-do-modelo` | `ANTHROPIC_API_KEY` |
+| Google Gemini | `pip install langchain-google-genai` | `google_genai:nome-do-modelo` | `GOOGLE_API_KEY` |
+| Ollama local | `pip install langchain-ollama` | `ollama:nome-do-modelo` | não exige chave |
+
+O `requirements.txt` não instala nenhuma integração de modelo específica. Isso
+evita acoplar o projeto a um fornecedor e permite adicionar qualquer provedor
+compatível com `init_chat_model` sem alterar `agent/main.py`. Use no `.env` a
+variável de credencial padrão exigida pela integração escolhida e nunca publique
+esse arquivo.
 
 ## Executando o agente
 
@@ -307,10 +326,10 @@ pytest
 ```
 
 A descoberta padrão encontra os testes do projeto e, enquanto a pasta opcional
-estiver presente, os quatro testes do gerador. A suíte completa possui 23 casos
+estiver presente, os quatro testes do gerador. A suíte completa possui 29 casos
 e cobre:
 
-- modelo configurado em `GEMINI_MODEL` e exatamente uma ferramenta;
+- diferentes provedores configurados em `CHAT_MODEL` e exatamente uma ferramenta;
 - extração do texto devolvido pelo agente;
 - consultas aceitas e bloqueadas pela validação;
 - volume e reprodução dos dados gerados;
