@@ -1,0 +1,13 @@
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: testes que precisam do PostgreSQL local",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"agent/main.py" = ["BLE001"]
+
+[tool.coverage.run]
+source = ["agent", "scripts"]
+branch = true
+
