@@ -81,13 +81,25 @@ def create_project_database(connection: psycopg.Connection) -> None:
 
 def save_environment_file(admin_password: str, reader_password: str) -> None:
     current_settings = dotenv_values(ENV_FILE) if ENV_FILE.exists() else {}
+    environment_settings = {
+        key: value or ""
+        for key, value in current_settings.items()
+        if key not in {"DATABASE_URL", "DATABASE_ADMIN_URL"}
+    }
+    environment_settings.setdefault("CHAT_MODEL", "")
+    environment_settings["DATABASE_URL"] = build_database_url(
+        READER_USERNAME,
+        reader_password,
+        DATABASE_NAME,
+    )
+    environment_settings["DATABASE_ADMIN_URL"] = build_database_url(
+        ADMIN_USERNAME,
+        admin_password,
+        DATABASE_NAME,
+    )
     environment_lines = [
-        f"GEMINI_API_KEY={current_settings.get('GEMINI_API_KEY') or ''}",
-        f"GEMINI_MODEL={current_settings.get('GEMINI_MODEL') or 'gemini-3.6-flash'}",
-        f"DATABASE_URL={build_database_url(READER_USERNAME, reader_password, DATABASE_NAME)}",
-        f"DATABASE_ADMIN_URL={build_database_url(ADMIN_USERNAME, admin_password, DATABASE_NAME)}",
-        "",
-    ]
+        f"{key}={value}" for key, value in environment_settings.items()
+    ] + [""]
     ENV_FILE.write_text("\n".join(environment_lines), encoding="utf-8")
 
 

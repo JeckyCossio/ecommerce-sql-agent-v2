@@ -3,11 +3,9 @@ from typing import Any
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain.chat_models import init_chat_model
 
 from agent.database_tool import query_database
-
-DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
 
 AGENT_INSTRUCTIONS = """
 Voce e um assistente de analise de um e-commerce brasileiro.
@@ -44,18 +42,26 @@ Regras:
 def create_ecommerce_agent() -> Any:
     load_dotenv()
 
-    if not os.getenv("GEMINI_API_KEY") and not os.getenv("GOOGLE_API_KEY"):
-        raise RuntimeError("GEMINI_API_KEY não foi definida no arquivo .env.")
+    chat_model_name = os.getenv("CHAT_MODEL", "").strip()
+    if not chat_model_name:
+        raise RuntimeError("CHAT_MODEL não foi definido no arquivo .env.")
 
-    gemini_model_name = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
-    gemini_model = ChatGoogleGenerativeAI(
-        model=gemini_model_name,
-        max_retries=2,
-        timeout=30,
-    )
+    if ":" not in chat_model_name:
+        raise RuntimeError("CHAT_MODEL deve usar o formato 'provedor:modelo'.")
+
+    try:
+        chat_model = init_chat_model(
+            chat_model_name,
+            max_retries=2,
+            timeout=30,
+        )
+    except (ImportError, ValueError) as model_error:
+        raise RuntimeError(
+            f"Não foi possível configurar CHAT_MODEL: {model_error}"
+        ) from model_error
 
     return create_agent(
-        model=gemini_model,
+        model=chat_model,
         tools=[query_database],
         system_prompt=AGENT_INSTRUCTIONS,
         name="ecommerce_sql_agent",
