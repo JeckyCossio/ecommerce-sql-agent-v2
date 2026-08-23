@@ -15,9 +15,10 @@ quantidade de scripts e deixa o código do LangChain mais fácil de acompanhar.
 - dez consultas analíticas prontas;
 - agente LangChain compatível com qualquer chat model suportado pelo framework;
 - seleção de provedor e modelo pelo `.env`, sem imports específicos no agente;
+- memória da conversa mantida somente durante a sessão atual do terminal;
 - validação de SQL e usuário PostgreSQL somente leitura;
 - limite de 100 linhas e timeout de 5 segundos por consulta;
-- 29 testes unitários e de integração;
+- 31 testes unitários e de integração;
 - gerador de dados opcional e totalmente removível.
 
 ## Como o agente funciona
@@ -25,6 +26,7 @@ quantidade de scripts e deixa o código do LangChain mais fácil de acompanhar.
 ```mermaid
 flowchart LR
     U["Pergunta no terminal"] --> L["Agente LangChain + chat model"]
+    L <--> M["Memória em RAM<br/>da sessão atual"]
     L --> Q["query_database"]
     Q --> S["Validação somente leitura"]
     S --> P["PostgreSQL<br/>ecommerce_reader"]
@@ -35,8 +37,8 @@ flowchart LR
 O arquivo `agent/main.py` inicializa o chat model indicado por `CHAT_MODEL`,
 registra somente `query_database` e envia a pergunta ao agente. O arquivo
 `agent/database_tool.py` valida o SQL, executa a consulta com o usuário leitor
-e devolve um resultado JSON. Cada pergunta é independente: não há memória,
-RAG ou outras ferramentas.
+e devolve um resultado JSON. O agente mantém o histórico das mensagens da
+sessão atual, mas não usa memória persistente, RAG ou outras ferramentas.
 
 ## Modelo de dados
 
@@ -229,6 +231,19 @@ compatível com `init_chat_model` sem alterar `agent/main.py`. Use no `.env` a
 variável de credencial padrão exigida pela integração escolhida e nunca publique
 esse arquivo.
 
+## Memória da conversa
+
+O agente usa `InMemorySaver` para manter o estado da conversa em RAM. Um
+identificador novo é criado quando `python -m agent.main` começa e reutilizado
+em todas as perguntas até o comando `sair`.
+
+Essa memória tem limites intencionais:
+
+- mensagens anteriores ficam disponíveis ao modelo somente na execução atual;
+- cada nova inicialização começa com uma conversa vazia e isolada;
+- nenhuma mensagem é salva no PostgreSQL, no `.env` ou em arquivos locais;
+- encerrar o processo descarta todo o histórico da conversa.
+
 ## Executando o agente
 
 ```powershell
@@ -326,10 +341,11 @@ pytest
 ```
 
 A descoberta padrão encontra os testes do projeto e, enquanto a pasta opcional
-estiver presente, os quatro testes do gerador. A suíte completa possui 29 casos
+estiver presente, os quatro testes do gerador. A suíte completa possui 31 casos
 e cobre:
 
 - diferentes provedores configurados em `CHAT_MODEL` e exatamente uma ferramenta;
+- memória compartilhada dentro da sessão e isolada entre instâncias do agente;
 - extração do texto devolvido pelo agente;
 - consultas aceitas e bloqueadas pela validação;
 - volume e reprodução dos dados gerados;
