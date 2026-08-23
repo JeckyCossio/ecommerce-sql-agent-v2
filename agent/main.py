@@ -1,9 +1,11 @@
 import os
 from typing import Any
+from uuid import uuid4
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
+from langgraph.checkpoint.memory import InMemorySaver
 
 from agent.database_tool import query_database
 
@@ -64,6 +66,7 @@ def create_ecommerce_agent() -> Any:
         model=chat_model,
         tools=[query_database],
         system_prompt=AGENT_INSTRUCTIONS,
+        checkpointer=InMemorySaver(),
         name="ecommerce_sql_agent",
     )
 
@@ -97,6 +100,7 @@ def main() -> None:
         print(f"Erro de configuração: {configuration_error}")
         return
 
+    conversation_id = uuid4().hex
     print("Agente de e-commerce iniciado. Digite 'sair' para encerrar.")
 
     while True:
@@ -112,7 +116,10 @@ def main() -> None:
         try:
             agent_result = ecommerce_agent.invoke(
                 {"messages": [{"role": "user", "content": user_question}]},
-                config={"recursion_limit": 8},
+                config={
+                    "configurable": {"thread_id": conversation_id},
+                    "recursion_limit": 8,
+                },
             )
             print(f"Resposta: {extract_response_text(agent_result)}")
         except Exception as agent_error:
